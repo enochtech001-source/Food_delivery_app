@@ -1,0 +1,64 @@
+version: "3.8"
+
+services:
+  db:
+    image: postgis/postgis:15-3.4
+    restart: always
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: FoodDeliveryDb
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  backend:
+    build:
+      context: ./FoodDeliveryServer
+      dockerfile: Dockerfile
+    ports:
+      - "8080:80"
+    environment:
+      ConnectionStrings__FoodDeliveryDbConnectionString: Host=db;Database=FoodDeliveryDb;Username=postgres;Password=postgres;
+
+      # ✅ Cloudinary Config (Correct!)
+      CloudinarySettings__CloudinaryUrl: cloudinary://469728899276541:XspOnxmPvJJNiKAEsfLgnSl9QgA@dw4vod5ck
+
+      # 🛡 JWT Config
+      JWTSettings__SecretKey: my_super_secret_key_123
+      JWTSettings__ValidIssuer: http://localhost
+      JWTSettings__ValidAudience: http://localhost
+
+      # 💳 Stripe (Disabled for local testing)
+      StripeSettings__SecretKey: ""
+      StripeSettings__WebhookSecret: ""
+
+      # 🌍 Frontend URL
+      ClientSettings__ClientDomain: http://localhost:3000
+    depends_on:
+      - db
+
+  frontend:
+    build:
+      context: ./food-delivery-client
+      dockerfile: Dockerfile
+      args:
+        VITE_BACKEND_API_URL: http://localhost:8080
+        VITE_GEOAPIFY_API_URL: https://api.geoapify.com
+        VITE_GEOAPIFY_API_KEY: GEOAPIFY_API_KEY
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+
+  stripe-cli:
+    image: stripe/stripe-cli
+    container_name: stripe-cli
+    network_mode: host
+    environment:
+      STRIPE_API_KEY: STRIPE_API_SECRET_KEY
+    command: "listen --forward-to http://localhost:8080/api/webhooks/stripe"
+
+volumes:
+  pgdata:
